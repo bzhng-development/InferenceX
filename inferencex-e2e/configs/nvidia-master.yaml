@@ -7679,7 +7679,7 @@ dsv41flash-fp4-b300-sglang-agentic-dspark-megakernel:
   scenarios:
     agentic-coding:
     - search-space:
-      - { gpus-per-worker: 4, tp: 4, ep: 1, kv-offloading: none, spec-decoding: mtp, conc-list: [1, 4, 8, 16, 20], srt-recipe: agentic-megakernel.yaml }
+      - { gpus-per-worker: 4, tp: 4, ep: 1, kv-offloading: none, spec-decoding: mtp, conc-list: [1, 4, 8, 16, 20, 32], srt-recipe: agentic-megakernel.yaml }
 
 # MiniMax-M3.1-Flash AgentX on B300 with SGLang: day-zero image from the SGLang
 # cookbook (https://docs.sglang.io/cookbook/autoregressive/MiniMax/MiniMax-M3.1),
