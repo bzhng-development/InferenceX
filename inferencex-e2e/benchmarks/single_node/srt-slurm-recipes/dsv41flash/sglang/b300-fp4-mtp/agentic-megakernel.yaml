@@ -1,0 +1,176 @@
+base:
+  schema: 2
+  name: dsv41flash-fp4-b300-sglang-agentic-megakernel
+  identity:
+    model:
+      revision: dba1be0a40aa45a94ad051997016db3960a90277
+    container: {}
+    frameworks:
+      sglang: 0.0.0.dev1+g963675078
+  resources:
+    gpu_type: b300
+    gpus_per_node: 8
+  frontend:
+    type: sglang
+    enable_multiple_frontends: false
+  observability:
+    enabled: false
+    tachometer:
+      enabled: false
+  engine: sglang
+  roles:
+    agg:
+      nodes: 1
+      args:
+        served-model-name: deepseek-ai/DeepSeek-V4.1-Flash
+        trust-remote-code: true
+        speculative-algorithm: DSPARK
+        speculative-dspark-block-size: 5
+        reasoning-parser: auto
+        tool-call-parser: auto
+        tokenizer-backend: fastokens
+        # Draft passes under long-context load outlast the 1800 s default watchdog.
+        watchdog-timeout: 3600
+        enable-metrics: true
+        enable-metrics-for-all-schedulers: true
+        # Per-rank host Engram tables (SGLang 1.0 replaces SGLANG_ENABLE_DSV41_ENGRAM_HOST_TABLE).
+        engram-config: '{"placement": "cpu"}'
+      env:
+        PYTHONNOUSERSITE: '1'
+        PYTHONUNBUFFERED: '1'
+        # Outlast AIPerf's pooled connections past Uvicorn's keep-alive.
+        SGLANG_TIMEOUT_KEEP_ALIVE: '900'
+        # AgentX measures thinking on, the regime of the golden acceptance curve.
+        SGLANG_DEFAULT_THINKING: '1'
+        SGLANG_DSV41_REASONING_EFFORT: high
+  benchmark:
+    env:
+      # Warmup can leave bytes unacknowledged past AIPerf's 30 s default.
+      AIPERF_HTTP_TCP_USER_TIMEOUT: '900000'
+      AIPERF_REQUIRED_SERVER_METRIC_PREFIX: 'sglang:'
+
+# TP4 c1-c20 on the NVIDIA megakernel (sgl-nvidia-mega), as the GB300 TP4 c1 point runs it.
+# Breakable prefill CUDA graphs need the shared padded-query buffer from
+# https://github.com/sgl-project/sglang/tree/b8zhong/dsv4-bcg-shared-q-pad: without it the 74
+# captured prefill shapes each hold their own buffer (~26 GB per rank) and 0.91 runs out of memory.
+# prefill-decode-interval 16 at every point: the recipe's 96-192 left new turns waiting behind
+# up to 192 decode rounds (TTFT p90 586 ms at c8, 639 ms at c16; 123 and 166 ms at 16).
+# A B300 SXM6 has 148 SMs, so sm148 is listed to admit it (sgl-nvidia-mega#35). Listing it
+# replaces the shipped slot list, so the list is the shipped one at the image's plugin
+# without moe_balanced (expert parallel only) and wo_b_publish_split (off at TP4 by default).
+override_tp4_c1:
+  roles:
+    agg:
+      args:
+        tensor-parallel-size: 4
+        mem-fraction-static: 0.91
+        enable-nvidia-megakernel: true
+        context-length: 1048576
+        max-running-requests: 1
+        prefill-decode-interval: 16
+        cuda-graph-backend-prefill: breakable
+        schedule-policy: lpm
+        swa-prefix-tails: 128
+      env:
+        SGLANG_SPEC_TP_SYNC: rng,-dspark-accept-sample
+        SGLANG_NVIDIA_MEGAKERNEL_SLOTS: hop_a,moe,gate,attn,embed,two_shot,markov,draft_lm_head,aux_mean_stats,gate_wide,shared_ll,hop_a_batch2,engram,attn_qkv_a,attn_qkv_a_bf16,index_q_mxfp8_in,attn_indexer,hc_prenorm,hop_b,hop_b_wide,early_trigger,hop_b_start_trigger,draft,draft_moe,draft_gate,draft_tail,draft_post,draft_hop,draft_seam,draft_attn,draft_qfront,draft_wo_a,draft_swapab,draft_qkv_a,draft_prenorm,draft_qkv_a_ll,draft_wo_b_ll,sched_ahead,req_pos_once,kv_before_wait,gate_route,gate_route_quant,gemm2_pipe,hop_mbar,attn_indexer_narrow,attn_indexer_fused,shared_fold,shared_fold_quant,shared_fold_early_release,prologue_fork,hc_coeff_fused,markov_lowlat,attn_q_norm_gemm,attn_compressor_priority,gate_route_early,markov_tail,draft_stage0_table,engram_publish,attn_indexer_logits_q6,gemm2_reg_pool,markov_shard_logits,target_lm_head_xload,swapab_h8,wo_a_g1,target_lm_head,target_lm_head_mxfp8,attn_q_cluster,draft_shared_ll,sm148
+        SGLANG_ENABLE_NV_MEGA_RUNTIME_OPTIMIZATION: '1'
+        SGLANG_OPT_DSV41_DSPARK_SIM_DRAW_AHEAD: '1'
+  benchmark:
+    env:
+      CONC: '1'
+      AGENTIC_WARMUP_GRACE_PERIOD: '1800'
+
+override_tp4_c4:
+  roles:
+    agg:
+      args:
+        tensor-parallel-size: 4
+        mem-fraction-static: 0.91
+        enable-nvidia-megakernel: true
+        context-length: 1048576
+        max-running-requests: 8
+        prefill-decode-interval: 16
+        cuda-graph-backend-prefill: breakable
+        schedule-policy: lpm
+        swa-prefix-tails: 256
+      env:
+        SGLANG_SPEC_TP_SYNC: rng,-dspark-accept-sample
+        SGLANG_NVIDIA_MEGAKERNEL_SLOTS: hop_a,moe,gate,attn,embed,two_shot,markov,draft_lm_head,aux_mean_stats,gate_wide,shared_ll,hop_a_batch2,engram,attn_qkv_a,attn_qkv_a_bf16,index_q_mxfp8_in,attn_indexer,hc_prenorm,hop_b,hop_b_wide,early_trigger,hop_b_start_trigger,draft,draft_moe,draft_gate,draft_tail,draft_post,draft_hop,draft_seam,draft_attn,draft_qfront,draft_wo_a,draft_swapab,draft_qkv_a,draft_prenorm,draft_qkv_a_ll,draft_wo_b_ll,sched_ahead,req_pos_once,kv_before_wait,gate_route,gate_route_quant,gemm2_pipe,hop_mbar,attn_indexer_narrow,attn_indexer_fused,shared_fold,shared_fold_quant,shared_fold_early_release,prologue_fork,hc_coeff_fused,markov_lowlat,attn_q_norm_gemm,attn_compressor_priority,gate_route_early,markov_tail,draft_stage0_table,engram_publish,attn_indexer_logits_q6,gemm2_reg_pool,markov_shard_logits,target_lm_head_xload,swapab_h8,wo_a_g1,target_lm_head,target_lm_head_mxfp8,attn_q_cluster,draft_shared_ll,sm148
+        SGLANG_ENABLE_NV_MEGA_RUNTIME_OPTIMIZATION: '1'
+        SGLANG_OPT_DSV41_DSPARK_SIM_DRAW_AHEAD: '1'
+  benchmark:
+    env:
+      CONC: '4'
+      AGENTIC_WARMUP_GRACE_PERIOD: '1800'
+
+override_tp4_c8:
+  roles:
+    agg:
+      args:
+        tensor-parallel-size: 4
+        mem-fraction-static: 0.91
+        enable-nvidia-megakernel: true
+        context-length: 1048576
+        max-running-requests: 16
+        prefill-decode-interval: 16
+        cuda-graph-backend-prefill: breakable
+        schedule-policy: lpm
+        swa-prefix-tails: 512
+      env:
+        SGLANG_SPEC_TP_SYNC: rng,-dspark-accept-sample
+        SGLANG_NVIDIA_MEGAKERNEL_SLOTS: hop_a,moe,gate,attn,embed,two_shot,markov,draft_lm_head,aux_mean_stats,gate_wide,shared_ll,hop_a_batch2,engram,attn_qkv_a,attn_qkv_a_bf16,index_q_mxfp8_in,attn_indexer,hc_prenorm,hop_b,hop_b_wide,early_trigger,hop_b_start_trigger,draft,draft_moe,draft_gate,draft_tail,draft_post,draft_hop,draft_seam,draft_attn,draft_qfront,draft_wo_a,draft_swapab,draft_qkv_a,draft_prenorm,draft_qkv_a_ll,draft_wo_b_ll,sched_ahead,req_pos_once,kv_before_wait,gate_route,gate_route_quant,gemm2_pipe,hop_mbar,attn_indexer_narrow,attn_indexer_fused,shared_fold,shared_fold_quant,shared_fold_early_release,prologue_fork,hc_coeff_fused,markov_lowlat,attn_q_norm_gemm,attn_compressor_priority,gate_route_early,markov_tail,draft_stage0_table,engram_publish,attn_indexer_logits_q6,gemm2_reg_pool,markov_shard_logits,target_lm_head_xload,swapab_h8,wo_a_g1,target_lm_head,target_lm_head_mxfp8,attn_q_cluster,draft_shared_ll,sm148
+        SGLANG_ENABLE_NV_MEGA_RUNTIME_OPTIMIZATION: '1'
+        SGLANG_OPT_DSV41_DSPARK_SIM_DRAW_AHEAD: '1'
+  benchmark:
+    env:
+      CONC: '8'
+      AGENTIC_WARMUP_GRACE_PERIOD: '1800'
+
+override_tp4_c16:
+  roles:
+    agg:
+      args:
+        tensor-parallel-size: 4
+        mem-fraction-static: 0.91
+        enable-nvidia-megakernel: true
+        context-length: 1048576
+        max-running-requests: 32
+        prefill-decode-interval: 16
+        cuda-graph-backend-prefill: breakable
+        schedule-policy: lpm
+        # 512 tails let idle sessions lose their SWA window to LRU eviction at c16: 1% of
+        # turns re-prefilled ~92K cached tokens. 4096 cuts that 90% (P90 E2E-norm 370 -> 393).
+        swa-prefix-tails: 4096
+      env:
+        SGLANG_SPEC_TP_SYNC: rng,-dspark-accept-sample
+        SGLANG_NVIDIA_MEGAKERNEL_SLOTS: hop_a,moe,gate,attn,embed,two_shot,markov,draft_lm_head,aux_mean_stats,gate_wide,shared_ll,hop_a_batch2,engram,attn_qkv_a,attn_qkv_a_bf16,index_q_mxfp8_in,attn_indexer,hc_prenorm,hop_b,hop_b_wide,early_trigger,hop_b_start_trigger,draft,draft_moe,draft_gate,draft_tail,draft_post,draft_hop,draft_seam,draft_attn,draft_qfront,draft_wo_a,draft_swapab,draft_qkv_a,draft_prenorm,draft_qkv_a_ll,draft_wo_b_ll,sched_ahead,req_pos_once,kv_before_wait,gate_route,gate_route_quant,gemm2_pipe,hop_mbar,attn_indexer_narrow,attn_indexer_fused,shared_fold,shared_fold_quant,shared_fold_early_release,prologue_fork,hc_coeff_fused,markov_lowlat,attn_q_norm_gemm,attn_compressor_priority,gate_route_early,markov_tail,draft_stage0_table,engram_publish,attn_indexer_logits_q6,gemm2_reg_pool,markov_shard_logits,target_lm_head_xload,swapab_h8,wo_a_g1,target_lm_head,target_lm_head_mxfp8,attn_q_cluster,draft_shared_ll,sm148
+        SGLANG_ENABLE_NV_MEGA_RUNTIME_OPTIMIZATION: '1'
+        SGLANG_OPT_DSV41_DSPARK_SIM_DRAW_AHEAD: '1'
+  benchmark:
+    env:
+      CONC: '16'
+      AGENTIC_WARMUP_GRACE_PERIOD: '1800'
+
+override_tp4_c20:
+  roles:
+    agg:
+      args:
+        tensor-parallel-size: 4
+        mem-fraction-static: 0.91
+        enable-nvidia-megakernel: true
+        context-length: 1048576
+        max-running-requests: 40
+        prefill-decode-interval: 16
+        cuda-graph-backend-prefill: breakable
+        schedule-policy: lpm
+        swa-prefix-tails: 512
+      env:
+        SGLANG_SPEC_TP_SYNC: rng,-dspark-accept-sample
+        SGLANG_NVIDIA_MEGAKERNEL_SLOTS: hop_a,moe,gate,attn,embed,two_shot,markov,draft_lm_head,aux_mean_stats,gate_wide,shared_ll,hop_a_batch2,engram,attn_qkv_a,attn_qkv_a_bf16,index_q_mxfp8_in,attn_indexer,hc_prenorm,hop_b,hop_b_wide,early_trigger,hop_b_start_trigger,draft,draft_moe,draft_gate,draft_tail,draft_post,draft_hop,draft_seam,draft_attn,draft_qfront,draft_wo_a,draft_swapab,draft_qkv_a,draft_prenorm,draft_qkv_a_ll,draft_wo_b_ll,sched_ahead,req_pos_once,kv_before_wait,gate_route,gate_route_quant,gemm2_pipe,hop_mbar,attn_indexer_narrow,attn_indexer_fused,shared_fold,shared_fold_quant,shared_fold_early_release,prologue_fork,hc_coeff_fused,markov_lowlat,attn_q_norm_gemm,attn_compressor_priority,gate_route_early,markov_tail,draft_stage0_table,engram_publish,attn_indexer_logits_q6,gemm2_reg_pool,markov_shard_logits,target_lm_head_xload,swapab_h8,wo_a_g1,target_lm_head,target_lm_head_mxfp8,attn_q_cluster,draft_shared_ll,sm148
+        SGLANG_ENABLE_NV_MEGA_RUNTIME_OPTIMIZATION: '1'
+        SGLANG_OPT_DSV41_DSPARK_SIM_DRAW_AHEAD: '1'
+  benchmark:
+    env:
+      CONC: '20'
+      AGENTIC_WARMUP_GRACE_PERIOD: '1800'

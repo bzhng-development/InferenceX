@@ -7646,7 +7646,6 @@ dsv41flash-fp4-b300-sglang-agentic-dspark:
   scenarios:
     agentic-coding:
     - search-space:
-      - { gpus-per-worker: 4, tp: 4, ep: 1, kv-offloading: none, spec-decoding: mtp, conc-list: [8, 16, 20], srt-recipe: agentic.yaml }
       - { gpus-per-worker: 2, tp: 2, ep: 1, kv-offloading: none, spec-decoding: mtp, conc-list: [16, 32, 48], srt-recipe: agentic.yaml }
       - { gpus-per-worker: 2, tp: 2, ep: 2, dp-attn: true, kv-offloading: dram, kv-offload-backend: { name: hicache }, spec-decoding: mtp, conc-list: [64, 256], router: { name: sglang-router, version: "0.3.2" }, srt-recipe: agentic.yaml }
 
@@ -7664,6 +7663,23 @@ dsv41flash-fp4-b300-sglang-agentic-dspark-lowconc:
     agentic-coding:
     - search-space:
       - { gpus-per-worker: 4, tp: 4, ep: 1, kv-offloading: none, spec-decoding: mtp, conc-list: [1, 4], srt-recipe: agentic-lowconc.yaml }
+
+# TP4 c1-c20 on the NVIDIA megakernel (admitted on 148-SM B300 by sm148) with breakable prefill
+# CUDA graphs. Needs an image with sglang b8zhong/dsv4-bcg-shared-q-pad (ca652d9310); bump the
+# pin below to the first nightly that contains it.
+dsv41flash-fp4-b300-sglang-agentic-dspark-megakernel:
+  image: lmsysorg/sglang:nightly-dev-cu13-20261128-96367507@sha256:59f1dd900b4dcad7152790d5e921058736cd578ef95a466816ab86960ab55b3b
+  model: deepseek-ai/DeepSeek-V4.1-Flash
+  model-prefix: dsv41flash
+  runner: cluster:b300-dsxe
+  precision: fp4
+  framework: sglang
+  multinode: false
+  srt-recipe-dir: dsv41flash/sglang/b300-fp4-mtp
+  scenarios:
+    agentic-coding:
+    - search-space:
+      - { gpus-per-worker: 4, tp: 4, ep: 1, kv-offloading: none, spec-decoding: mtp, conc-list: [1, 4, 8, 16, 20], srt-recipe: agentic-megakernel.yaml }
 
 # MiniMax-M3.1-Flash AgentX on B300 with SGLang: day-zero image from the SGLang
 # cookbook (https://docs.sglang.io/cookbook/autoregressive/MiniMax/MiniMax-M3.1),

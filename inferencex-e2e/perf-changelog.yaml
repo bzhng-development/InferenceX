@@ -13586,3 +13586,14 @@
   description:
     - "Add Qwen3.8-Flash-Next FP8 SGLang AgentX with native NEXTN MTP on MI355X (lmsysorg/sglang-rocm:v0.5.23-rocm10-mi35x-20261128, digest-pinned, no patches). TP1 with the aiter attention backend on GPU KV at concurrency 1, 2, 4, 8, 12 and 16; TP1 with FP8 E4M3 target/draft KV and HiCache DRAM offload (298 GB) at 24 and 48. Admission and decode CUDA graphs are 2x CONC."
   pr-link: https://github.com/SemiAnalysisAI/InferenceX/pull/5292
+
+- config-keys:
+    - dsv41flash-fp4-b300-sglang-agentic-dspark-megakernel
+    - dsv41flash-fp4-b300-sglang-agentic-dspark
+  scenario-type: [agentic-coding]
+  description:
+    - "Move B300 DeepSeek-V4.1-Flash SGLang TP4 c1, c4, c8, c16 and c20 to the NVIDIA megakernel (sgl-nvidia-mega, admitted on 148-SM B300 by sm148) with breakable prefill CUDA graphs and prefill-decode-interval 16. TP4 c8, c16 and c20 leave the dspark key."
+    - "c16 sets swa-prefix-tails 4096: at 512, sessions idle in tool calls lose their SWA window to LRU eviction and 1% of turns re-prefill ~92K cached tokens (4.0M tokens/h of 16K-chunk prefills); 4096 cuts that to 0.4M. Two runs of the 512 config measured 368 and 370."
+    - "Breakable prefill graphs need sglang b8zhong/dsv4-bcg-shared-q-pad (one padded-query buffer shared by all 74 captured shapes: ~26 GB to 2.3 GB per rank at 0.91). GSM8K with real acceptance 0.905 with graphs vs 0.895 eager prefill (200 questions)."
+    - "Measured on our B300 (single runs, AgentX replay, simulated acceptance 3.51), P90 E2E-normalized interactivity / tok/s per GPU: c1 573 / 8371, c4 521 / 10961, c8 510 / 18210, c16 393 / 31334 (with swa-prefix-tails 4096; 370 at 512), c20 318 / 39809. At the recipe intervals: c8 347 (interval 192), c16 208 (interval 128)."
+  pr-link: TBD
