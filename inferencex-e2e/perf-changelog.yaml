@@ -13597,3 +13597,10 @@
     - "Breakable prefill graphs need sglang b8zhong/dsv4-bcg-shared-q-pad (one padded-query buffer shared by all 74 captured shapes: ~26 GB to 2.3 GB per rank at 0.91). GSM8K with real acceptance 0.905 with graphs vs 0.895 eager prefill (200 questions)."
     - "Measured on our B300 (single runs, AgentX replay, simulated acceptance 3.51), P90 E2E-normalized interactivity / tok/s per GPU: c1 573 / 8371, c4 521 / 10961, c8 510 / 18210, c16 393 / 31334 (with swa-prefix-tails 4096; 370 at 512), c20 318 / 39809. At the recipe intervals: c8 347 (interval 192), c16 208 (interval 128)."
   pr-link: TBD
+
+- config-keys:
+    - dsv41flash-fp4-b300-sglang-agentic-dspark-lowconc
+  description:
+    - "Retire the B300 DeepSeek-V4.1-Flash SGLang low-concurrency key and its recipe. Its TP4 c1 and c4 points now run in dsv41flash-fp4-b300-sglang-agentic-dspark-megakernel."
+  pr-link: TBD
+  retired: true

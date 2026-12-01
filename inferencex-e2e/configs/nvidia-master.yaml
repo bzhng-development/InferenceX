@@ -7649,21 +7649,6 @@ dsv41flash-fp4-b300-sglang-agentic-dspark:
       - { gpus-per-worker: 2, tp: 2, ep: 1, kv-offloading: none, spec-decoding: mtp, conc-list: [16, 32, 48], srt-recipe: agentic.yaml }
       - { gpus-per-worker: 2, tp: 2, ep: 2, dp-attn: true, kv-offloading: dram, kv-offload-backend: { name: hicache }, spec-decoding: mtp, conc-list: [64, 256], router: { name: sglang-router, version: "0.3.2" }, srt-recipe: agentic.yaml }
 
-# Official 2026-11-07 CUDA 13 nightly, multiarch manifest pinned for B300.
-dsv41flash-fp4-b300-sglang-agentic-dspark-lowconc:
-  image: lmsysorg/sglang:nightly-dev-cu13-20261107-e45e1d0c@sha256:81eb456abfaa3cf50a2ac463abe02705486f3f1e10929ca306e5929b937d5388
-  model: deepseek-ai/DeepSeek-V4.1-Flash
-  model-prefix: dsv41flash
-  runner: cluster:b300-dsxe
-  precision: fp4
-  framework: sglang
-  multinode: false
-  srt-recipe-dir: dsv41flash/sglang/b300-fp4-mtp
-  scenarios:
-    agentic-coding:
-    - search-space:
-      - { gpus-per-worker: 4, tp: 4, ep: 1, kv-offloading: none, spec-decoding: mtp, conc-list: [1, 4], srt-recipe: agentic-lowconc.yaml }
-
 # TP4 c1-c20 on the NVIDIA megakernel (admitted on 148-SM B300 by sm148) with breakable prefill
 # CUDA graphs. Needs an image with sglang b8zhong/dsv4-bcg-shared-q-pad (ca652d9310); bump the
 # pin below to the first nightly that contains it.
