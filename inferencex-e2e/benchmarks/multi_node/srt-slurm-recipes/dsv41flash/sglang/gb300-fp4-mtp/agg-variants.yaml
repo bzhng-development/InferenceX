@@ -1,0 +1,90 @@
+schema: 2
+
+base:
+  name: dsv41flash-fp4-gb300-sglang-agentic-tp8
+  identity:
+    model:
+      revision: dba1be0a40aa45a94ad051997016db3960a90277
+    container: {}
+    frameworks:
+      sglang: 0.0.0.dev1+g1c0856b665
+  environment:
+    HF_HUB_CACHE: /hf_hub_cache
+  observability:
+    enabled: false
+    tachometer:
+      enabled: false
+  slurm:
+    time_limit: '4:00:00'
+  health_check:
+    max_attempts: 1440
+    interval_seconds: 10
+  resources:
+    gpu_type: gb300
+    gpus_per_node: 4
+  frontend:
+    type: sglang
+    enable_multiple_frontends: false
+  engine: sglang
+  roles:
+    agg:
+      nodes: 2
+      env:
+        PYTHONNOUSERSITE: '1'
+        PYTHONUNBUFFERED: '1'
+        SGLANG_TIMEOUT_KEEP_ALIVE: '900'
+        SGLANG_DEFAULT_THINKING: '1'
+        SGLANG_DSV41_REASONING_EFFORT: high
+        SGLANG_OPT_ENGRAM_EXTEND_HASH: '1'
+        SGLANG_ENABLE_NV_MEGA_RUNTIME_OPTIMIZATION: '1'
+        SGLANG_SPEC_TP_SYNC: rng,-dspark-accept-sample
+        NCCL_CUMEM_ENABLE: '1'
+        NCCL_MNNVL_ENABLE: '1'
+      args:
+        served-model-name: deepseek-ai/DeepSeek-V4.1-Flash
+        trust-remote-code: true
+        disable-multimodal: true
+        engram-config: '{"placement":"cpu"}'
+        tensor-parallel-size: 8
+        expert-parallel-size: 2
+        mem-fraction-static: 0.84
+        dsv4-attn-backend: flashmla
+        enable-megakernel: true
+        chunked-prefill-size: 16384
+        cuda-graph-backend-prefill: breakable
+        prefill-decode-interval: 16
+        schedule-policy: lpm
+        stream-interval: 32
+        speculative-algorithm: DSPARK
+        speculative-dspark-block-size: 5
+        speculative-use-block-verification: true
+        tokenizer-backend: fastokens
+        watchdog-timeout: 3600
+        enable-metrics: true
+        swa-prefix-tails: 128
+  sbatch_directives:
+    mem: '0'
+    exclusive: ''
+  srun_options:
+    container-remap-root: ''
+    mem: '0'
+  benchmark:
+    env:
+      AIPERF_HTTP_TCP_USER_TIMEOUT: '900000'
+      AIPERF_REQUIRED_SERVER_METRIC_PREFIX: 'sglang:'
+      AGENTIC_WARMUP_GRACE_PERIOD: '1800'
+
+override_tp8_c1:
+  roles:
+    agg:
+      args:
+        ep-num-redundant-experts: 384
+        max-running-requests: 1
+        cuda-graph-max-bs-decode: 1
+
+override_tp8_c4:
+  roles:
+    agg:
+      args:
+        max-running-requests: 8
+        cuda-graph-max-bs-decode: 8
