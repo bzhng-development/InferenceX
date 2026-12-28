@@ -3,7 +3,8 @@ schema: 2
 base:
   name: dsv41flash-fp4-gb300-dynamo-sglang-agentx-agg
   identity:
-    model: {}
+    model:
+      revision: dba1be0a40aa45a94ad051997016db3960a90277
     frameworks:
       dynamo: "1.9.0.dev20261214"
       sglang: "0.0.0.dev1+gb7dd2d4ac"
@@ -18,17 +19,13 @@ base:
       - deepseek_v41
       - --dyn-reasoning-parser
       - deepseek_v41
-  # gb300-nv serves this model from the Hub; read it from the shared mounted cache.
   environment:
     HF_HUB_CACHE: /hf_hub_cache
-  # Tachometer's per-node exporters slow decode steps and add head-node host memory;
-  # InferenceX does not read its output.
   observability:
     tachometer:
       enabled: false
   slurm:
     time_limit: "4:00:00"
-  # Cold weight loads from the shared HF cache plus graph capture take 15-20 min.
   health_check:
     max_attempts: 1440
     interval_seconds: 10
@@ -44,7 +41,6 @@ base:
       type: nats
       placement:
         node: infra
-    # Disables Dynamo's per-request lifecycle span export; InferenceX does not read it.
     - name: otel-collector
       type: otel-collector
       enabled: false
@@ -73,14 +69,8 @@ base:
       env:
         PYTHONNOUSERSITE: "1"
         PYTHONUNBUFFERED: "1"
-        SGLANG_SPEC_TP_SYNC: rng,-dspark-accept-sample
-        SGLANG_ENABLE_NV_MEGA_RUNTIME_OPTIMIZATION: "1"
-        SGLANG_SIMULATE_ACC_GREEDY: "0"
-        SGLANG_OPT_DSV41_DSPARK_SIM_DRAW_AHEAD: "1"
-        NCCL_CUMEM_ENABLE: "0"
-        NCCL_MNNVL_ENABLE: "0"
-        # Dynamo 1.7 backend admission rejects turns with 529 once the engine is full;
-        # the SGLang scheduler queues them instead.
+        SGLANG_TIMEOUT_KEEP_ALIVE: "900"
+        SGLANG_OPT_ENGRAM_EXTEND_HASH: "1"
         DYN_BACKEND_ADMISSION_ENGINE_REQUEST_LIMIT: "10000"
         DYN_BACKEND_ADMISSION_ENGINE_REQUEST_WAITING_LIMIT: "10000"
         DYN_BACKEND_ADMISSION_REQUEST_QUEUE_LIMIT: "10000"
@@ -91,87 +81,196 @@ base:
         engram-config: '{"placement":"cpu"}'
         tensor-parallel-size: 4
         expert-parallel-size: 1
-        mem-fraction-static: 0.91
-        kv-cache-dtype: fp8_e4m3
-        dsv4-attn-backend: flashmla
-        moe-a2a-backend: none
-        enable-nvidia-megakernel: true
-        startup-weight-load-mode: serial
-        enable-decoder-swa-bounded-replay: true
-        context-length: 1048576
-        chunked-prefill-size: 16384
+        prefill-decode-interval: 16
         schedule-policy: lpm
+        stream-interval: 32
         speculative-algorithm: DSPARK
         speculative-dspark-block-size: 5
-        reasoning-parser: auto
-        tool-call-parser: auto
+        speculative-use-block-verification: true
         watchdog-timeout: 3600
         grpc-response-timeout-secs: 3600
         enable-metrics: true
         enable-metrics-for-all-schedulers: true
-        stream-interval: 32
   sbatch_directives:
     mem: "0"
     exclusive: ""
   srun_options:
     container-remap-root: ""
-    # Engram host tables need the node's full memory in every worker step.
     mem: "0"
   benchmark:
     env:
       AIPERF_HTTP_X_DYNAMO_SESSION_ID_FROM_CORRELATION_ID: "true"
       AIPERF_USE_DYNAMO_CONV_AWARE_ROUTING: "0"
       AIPERF_REQUIRED_SERVER_METRIC_PREFIX: "sglang:"
-      # The client splits this value on whitespace, so it has none.
       AIPERF_EXTRA_INPUTS: '{"chat_template_kwargs":{"reasoning_effort":"high","thinking":true},"temperature":1}'
 
 override_tp8_c1:
-  name: dsv41flash-fp4-gb300-dynamo-sglang-agentx-agg-tp8ep2-c1
   roles:
     agg:
       nodes: 2
+      env: &tp8_env
+        SGLANG_SPEC_TP_SYNC: rng,-dspark-accept-sample
+        SGLANG_ENABLE_NV_MEGA_RUNTIME_OPTIMIZATION: "1"
+        NCCL_CUMEM_ENABLE: "1"
+        NCCL_MNNVL_ENABLE: "1"
       args:
-        tensor-parallel-size: 8
-        expert-parallel-size: 2
+        <<: &tp8_args
+          tensor-parallel-size: 8
+          expert-parallel-size: 2
+          mem-fraction-static: 0.84
+          dsv4-attn-backend: flashmla
+          enable-megakernel: true
+          chunked-prefill-size: 16384
+          cuda-graph-backend-prefill: breakable
+          swa-prefix-tails: 128
         ep-num-redundant-experts: 384
         max-running-requests: 1
         cuda-graph-max-bs-decode: 1
-        prefill-decode-interval: 16
-        swa-prefix-tails: 128
-      env:
-        NCCL_CUMEM_ENABLE: "1"
-        NCCL_MNNVL_ENABLE: "1"
-        SGLANG_FLASHINFER_AUTOTUNE_PROFILE_REPLAYS: "20"
 
-override_tp4_mk8:
-  name: dsv41flash-fp4-gb300-dynamo-sglang-agentx-agg-tp4ep1-mk8
+override_tp8_c4:
   roles:
     agg:
+      nodes: 2
+      env: *tp8_env
       args:
+        <<: *tp8_args
         max-running-requests: 8
         cuda-graph-max-bs-decode: 8
-        prefill-decode-interval: 192
-        swa-prefix-tails: 128
 
-override_tp4_cap2:
-  name: dsv41flash-fp4-gb300-dynamo-sglang-agentx-agg-tp4ep1-cap2
+override_tp4_c4:
   roles:
     agg:
+      env: &tp4_env
+        SGLANG_SPEC_TP_SYNC: rng,-dspark-accept-sample
+        SGLANG_ENABLE_NV_MEGA_RUNTIME_OPTIMIZATION: "1"
       args:
-        max-running-requests: 2
-        cuda-graph-max-bs-decode: 2
-        prefill-decode-interval: 96
-        swa-prefix-tails: 4096
+        <<: &tp4_args
+          dsv4-attn-backend: flashmla
+          enable-megakernel: true
+          chunked-prefill-size: 16384
+          cuda-graph-backend-prefill: breakable
+        mem-fraction-static: 0.84
+        max-running-requests: 8
+        cuda-graph-max-bs-decode: 8
+        swa-prefix-tails: 256
 
-override_tp4_cap3:
-  name: dsv41flash-fp4-gb300-dynamo-sglang-agentx-agg-tp4ep1-cap3
+override_tp4_c8:
   roles:
     agg:
+      env: *tp4_env
       args:
-        max-running-requests: 3
-        cuda-graph-max-bs-decode: 3
-        prefill-decode-interval: 128
+        <<: *tp4_args
+        mem-fraction-static: 0.84
+        max-running-requests: 16
+        cuda-graph-max-bs-decode: 16
+        swa-prefix-tails: 512
+
+override_tp4_c16:
+  roles:
+    agg:
+      env: *tp4_env
+      args:
+        <<: *tp4_args
+        mem-fraction-static: 0.84
+        max-running-requests: 32
+        cuda-graph-max-bs-decode: 32
         swa-prefix-tails: 4096
-        cuda-graph-backend-prefill: breakable
-        cuda-graph-bs-prefill: [512, 1024, 2048, 4096, 8192]
-        cuda-graph-prefill-max-context: 1048576
+
+override_tp4_c20:
+  roles:
+    agg:
+      env: *tp4_env
+      args:
+        <<: *tp4_args
+        mem-fraction-static: 0.8
+        max-running-requests: 40
+        cuda-graph-max-bs-decode: 40
+        swa-prefix-tails: 4096
+
+override_tp4_c24:
+  roles:
+    agg:
+      env: *tp4_env
+      args:
+        <<: *tp4_args
+        mem-fraction-static: 0.8
+        max-running-requests: 48
+        cuda-graph-max-bs-decode: 48
+        swa-prefix-tails: 6144
+
+override_tp4_c32:
+  roles:
+    agg:
+      env: *tp4_env
+      args:
+        <<: *tp4_args
+        mem-fraction-static: 0.8
+        max-running-requests: 64
+        cuda-graph-max-bs-decode: 64
+        swa-prefix-tails: 8192
+
+override_tp4_c48:
+  roles:
+    agg:
+      env:
+        <<: *tp4_env
+        SGLANG_USE_CUDA_MXFP4_DECODE_MOE: "1"
+        SGLANG_OPT_DSV41_MEGA_MHC_PREFILL: "1"
+      args:
+        <<: *tp4_args
+        mem-fraction-static: 0.86
+        max-running-requests: 96
+        cuda-graph-max-bs-decode: 64
+        swa-prefix-tails: 8192
+
+override_dep4_c256:
+  roles:
+    agg:
+      env:
+        <<: &dep4_env
+          NCCL_CUMEM_ENABLE: "1"
+          SGLANG_OPT_DEEPGEMM_MEGA_GATE: "1"
+          SGLANG_OPT_DSV41_MEGA_MHC_PREFILL: "1"
+        SGLANG_OPT_DEEPGEMM_MEGA_MOE_NUM_MAX_TOKENS_PER_RANK: "16384"
+      args:
+        <<: &dep4_args
+          tensor-parallel-size: 4
+          attn-dp-size: 4
+          expert-parallel-size: 4
+          enable-dp-lm-head: true
+          enable-dp-attention-local-control-broadcast: true
+          moe-a2a-backend: megamoe
+          dsv4-attn-backend: flashmla_mega
+          cuda-graph-backend-prefill: disabled
+          enable-encoder-swa-bounded-replay: true
+          mem-fraction-static: 0.8
+        chunked-prefill-size: 65536
+        max-running-requests: 512
+        cuda-graph-max-bs-decode: 64
+      kv_events: true
+
+override_dep4_c384:
+  roles:
+    agg:
+      env:
+        <<: *dep4_env
+        SGLANG_OPT_DEEPGEMM_MEGA_MOE_NUM_MAX_TOKENS_PER_RANK: "16384"
+      args:
+        <<: *dep4_args
+        chunked-prefill-size: 65536
+        max-running-requests: 768
+        cuda-graph-max-bs-decode: 96
+      kv_events: true
+
+override_dep4_c512:
+  roles:
+    agg:
+      env:
+        <<: *dep4_env
+        SGLANG_OPT_DEEPGEMM_MEGA_MOE_NUM_MAX_TOKENS_PER_RANK: "32768"
+      args:
+        <<: *dep4_args
+        chunked-prefill-size: 131072
+        max-running-requests: 1024
+        cuda-graph-max-bs-decode: 128
+      kv_events: true
