@@ -1,6 +1,10 @@
 base:
   schema: 2
   name: dsv41flash-fp4-gb200-sglang-agentic
+  identity:
+    model:
+      revision: dba1be0a40aa45a94ad051997016db3960a90277
+    container: {}
   resources:
     gpu_type: gb200
     gpus_per_node: 4
@@ -18,93 +22,77 @@ base:
       args:
         served-model-name: deepseek-ai/DeepSeek-V4.1-Flash
         trust-remote-code: true
-        # Keep active decode requests progressing while long prefixes are queued.
+        disable-multimodal: true
         prefill-decode-interval: 16
-        # DSpark is the checkpoint's bundled draft; the block size is its only knob.
+        schedule-policy: lpm
+        stream-interval: 32
         speculative-algorithm: DSPARK
         speculative-dspark-block-size: 5
-        cuda-graph-max-bs-decode: 64
-        reasoning-parser: auto
-        tool-call-parser: auto
-        # Draft passes under long-context load outlast the 1800 s default watchdog.
+        speculative-use-block-verification: true
+        tokenizer-backend: fastokens
         watchdog-timeout: 3600
         enable-metrics: true
-        tokenizer-backend: fastokens
+        engram-config: '{"placement":"cpu"}'
       env:
         PYTHONNOUSERSITE: '1'
         PYTHONUNBUFFERED: '1'
-        # Outlast AIPerf's pooled connections past Uvicorn's keep-alive.
         SGLANG_TIMEOUT_KEEP_ALIVE: '900'
-        # AgentX measures thinking on, the regime of the golden acceptance curve.
         SGLANG_DEFAULT_THINKING: '1'
         SGLANG_DSV41_REASONING_EFFORT: high
-        # Row-sharded host Engram tables free HBM for the 1M-context working set.
-        SGLANG_ENABLE_DSV41_ENGRAM_HOST_TABLE: '1'
-        SGLANG_DSV41_ENGRAM_HOST_TABLE_LAYOUT: per_rank
-  # Cold weight loads from the shared HF cache plus graph capture outlast
-  # srt-slurm's 1800 s default, as they did the legacy one-hour deadline.
+        SGLANG_OPT_ENGRAM_EXTEND_HASH: '1'
+        SGLANG_OPT_DSV41_MEGA_MHC_PREFILL: '1'
   health_check:
     max_attempts: 1440
     interval_seconds: 5
   benchmark:
     env:
-      # Warmup can leave bytes unacknowledged past AIPerf's 30 s default.
       AIPERF_HTTP_TCP_USER_TIMEOUT: '900000'
       AIPERF_REQUIRED_SERVER_METRIC_PREFIX: 'sglang:'
+      AGENTIC_WARMUP_GRACE_PERIOD: '3600'
 
-override_tp4ep1_c1:
+override_tp4_c1:
   roles:
     agg:
       args:
-        tensor-parallel-size: 4
-        expert-parallel-size: 1
-        chunked-prefill-size: 8192
-        cuda-graph-max-bs-decode: 1
+        <<: &tp4_args
+          tensor-parallel-size: 4
+          mem-fraction-static: 0.76
+          dsv4-attn-backend: flashmla
+          chunked-prefill-size: 8192
+          cuda-graph-backend-prefill: breakable
         max-running-requests: 1
-        mem-fraction-static: 0.88
+        cuda-graph-max-bs-decode: 1
         swa-prefix-tails: 128
-      env:
-        SGLANG_OPT_DSV41_MEGA_MHC_PREFILL: '1'
+      env: &tp4_env
+        SGLANG_USE_CUDA_MXFP4_DECODE_MOE: '1'
   benchmark:
     env:
       CONC: '1'
       AGENTIC_WARMUP_GRACE_PERIOD: '1800'
 
-override_tp4ep1_c4:
+override_tp4_c4:
   roles:
     agg:
       args:
-        tensor-parallel-size: 4
-        expert-parallel-size: 1
-        chunked-prefill-size: 8192
+        <<: *tp4_args
         max-running-requests: 8
-        mem-fraction-static: 0.76
-        prefill-decode-interval: 64
-        schedule-policy: shortest-prefill-first
-        swa-prefix-tails: 128
-      env:
-        SGLANG_OPT_DSV41_MEGA_MHC_PREFILL: '1'
+        cuda-graph-max-bs-decode: 8
+        swa-prefix-tails: 256
+      env: *tp4_env
   benchmark:
     env:
       CONC: '4'
       AGENTIC_WARMUP_GRACE_PERIOD: '1800'
 
-override_tp4ep1_c8:
+override_tp4_c8:
   roles:
     agg:
       args:
-        tensor-parallel-size: 4
-        expert-parallel-size: 1
-        chunked-prefill-size: 8192
-        cuda-graph-backend-prefill: breakable
-        enable-decoder-swa-bounded-replay: true
+        <<: *tp4_args
         max-running-requests: 16
-        mem-fraction-static: 0.76
-        prefill-decode-interval: 96
-        schedule-policy: shortest-prefill-first
-        swa-prefix-tails: 256
-      env:
-        SGLANG_OPT_DSV41_MEGA_MHC_PREFILL: '1'
+        cuda-graph-max-bs-decode: 16
+        swa-prefix-tails: 512
+      env: *tp4_env
   benchmark:
     env:
       CONC: '8'
@@ -114,291 +102,135 @@ override_tp4_c16:
   roles:
     agg:
       args:
-        tensor-parallel-size: 4
-        expert-parallel-size: 4
-        chunked-prefill-size: 8192
+        <<: *tp4_args
         max-running-requests: 32
-        mem-fraction-static: 0.76
-        prefill-decode-interval: 96
-        schedule-policy: shortest-prefill-first
-        swa-prefix-tails: 512
+        cuda-graph-max-bs-decode: 32
+        swa-prefix-tails: 768
+      env: *tp4_env
   benchmark:
     env:
       CONC: '16'
       AGENTIC_WARMUP_GRACE_PERIOD: '1800'
 
-override_tp4ep1_c32:
+override_tp4_c24:
   roles:
     agg:
       args:
-        tensor-parallel-size: 4
-        expert-parallel-size: 1
-        chunked-prefill-size: 8192
-        dsv4-attn-backend: trtllm
-        max-running-requests: 64
-        mem-fraction-static: 0.76
-        prefill-decode-interval: 80
-        schedule-policy: shortest-prefill-first
+        <<: *tp4_args
+        max-running-requests: 48
+        cuda-graph-max-bs-decode: 48
         swa-prefix-tails: 1024
-      env:
-        SGLANG_OPT_DSV41_MEGA_MHC_PREFILL: '1'
+      env: *tp4_env
   benchmark:
     env:
-      CONC: '32'
+      CONC: '24'
       AGENTIC_WARMUP_GRACE_PERIOD: '1800'
 
-override_dep4_hicache_c64:
-  frontend:
-    type: sglang-router
+override_dep4_c48:
+  frontend: &dep_frontend
+    type: sgl-router
+    enable_multiple_frontends: false
     args:
-      policy: cache_aware
-      request-id-headers: x-correlation-id
+      policy: session_aware
+      session-id-header: x-correlation-id
       dp-aware: true
-      connect-timeout-secs: 900
+      no-tokenizer: true
       request-timeout-secs: 14400
-      disable-health-check: true
-      disable-retries: true
+      stream-idle-timeout-secs: 14400
+      stale-request-timeout-secs: 14400
+      session-idle-secs: 14400
   roles:
     agg:
       args:
-        tensor-parallel-size: 4
-        data-parallel-size: 4
-        expert-parallel-size: 4
-        enable-dp-attention: true
-        chunked-prefill-size: 65536
-        cuda-graph-backend-prefill: disabled
-        dsv4-attn-backend: trtllm
-        enable-dp-attention-local-control-broadcast: true
-        enable-dp-lm-head: true
-        enable-hierarchical-cache: true
-        enable-symm-mem: true
-        hicache-io-backend: direct
-        hicache-mem-layout: page_first_direct
-        hicache-ratio: 2
-        hicache-write-policy: write_back
-        load-balance-method: total_requests
-        max-running-requests: 384
-        mem-fraction-static: 0.76
-        moe-a2a-backend: megamoe
-        prefill-decode-interval: 72
-        schedule-policy: shortest-prefill-first
-        swa-prefix-tails: 3072
-        tokenizer-worker-num: 8
-      env:
-        SGLANG_DP_USE_GATHERV: '1'
+        <<: &dep4_args
+          tensor-parallel-size: 4
+          attn-dp-size: 4
+          expert-parallel-size: 4
+          enable-dp-lm-head: true
+          enable-dp-attention-local-control-broadcast: true
+          moe-a2a-backend: megamoe
+          dsv4-attn-backend: flashmla_mega
+          cuda-graph-backend-prefill: disabled
+          enable-encoder-swa-bounded-replay: true
+          mem-fraction-static: 0.75
+          chunked-prefill-size: 65536
+        max-running-requests: 96
+        cuda-graph-max-bs-decode: 16
+      env: &dep_env
+        NCCL_CUMEM_ENABLE: '1'
+        SGLANG_OPT_DEEPGEMM_MEGA_GATE: '1'
         SGLANG_OPT_DEEPGEMM_MEGA_MOE_NUM_MAX_TOKENS_PER_RANK: '16384'
-        SGLANG_OPT_DSV41_MEGA_MHC_PREFILL: '0'
-        SGLANG_RAGGED_VERIFY_MODE: static
+  benchmark:
+    env:
+      CONC: '48'
+      AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID: 'true'
+
+override_dep4_c64:
+  frontend: *dep_frontend
+  roles:
+    agg:
+      args:
+        <<: *dep4_args
+        max-running-requests: 128
+        cuda-graph-max-bs-decode: 16
+      env: *dep_env
   benchmark:
     env:
       CONC: '64'
-      AGENTIC_WARMUP_GRACE_PERIOD: '3600'
       AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID: 'true'
-      KV_OFFLOADING: dram
-      # Allocated HiCache host pools per rank: 58.32 GB SWA + 30.96 GB compressed KV and indexer; four ranks.
-      KV_OFFLOAD_DRAM_SIZE: '357GB'
 
-override_dep4_hicache_c96:
-  frontend:
-    type: sglang-router
-    args:
-      policy: cache_aware
-      request-id-headers: x-correlation-id
-      dp-aware: true
-      connect-timeout-secs: 900
-      request-timeout-secs: 14400
-      disable-health-check: true
-      disable-retries: true
+override_dep4_c96:
+  frontend: *dep_frontend
   roles:
     agg:
       args:
-        tensor-parallel-size: 4
-        data-parallel-size: 4
-        expert-parallel-size: 4
-        enable-dp-attention: true
-        chunked-prefill-size: 65536
-        cuda-graph-backend-prefill: disabled
-        dsv4-attn-backend: trtllm
-        enable-dp-attention-local-control-broadcast: true
-        enable-dp-lm-head: true
-        enable-hierarchical-cache: true
-        enable-symm-mem: true
-        hicache-io-backend: direct
-        hicache-mem-layout: page_first_direct
-        hicache-ratio: 2
-        hicache-write-policy: write_back
-        load-balance-method: total_requests
-        max-running-requests: 384
-        mem-fraction-static: 0.76
-        moe-a2a-backend: megamoe
-        prefill-decode-interval: 56
-        schedule-policy: shortest-prefill-first
-        swa-prefix-tails: 3072
-        tokenizer-worker-num: 8
-      env:
-        SGLANG_DP_USE_GATHERV: '1'
-        SGLANG_OPT_DEEPGEMM_MEGA_MOE_NUM_MAX_TOKENS_PER_RANK: '16384'
-        SGLANG_OPT_DSV41_MEGA_MHC_PREFILL: '0'
-        SGLANG_RAGGED_VERIFY_MODE: static
+        <<: *dep4_args
+        max-running-requests: 192
+        cuda-graph-max-bs-decode: 24
+      env: *dep_env
   benchmark:
     env:
       CONC: '96'
-      AGENTIC_WARMUP_GRACE_PERIOD: '3600'
       AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID: 'true'
-      KV_OFFLOADING: dram
-      # Allocated HiCache host pools per rank: 58.32 GB SWA + 30.96 GB compressed KV and indexer; four ranks.
-      KV_OFFLOAD_DRAM_SIZE: '357GB'
 
-override_dep4_hicache_c128:
-  frontend:
-    type: sglang-router
-    args:
-      policy: cache_aware
-      request-id-headers: x-correlation-id
-      dp-aware: true
-      connect-timeout-secs: 900
-      request-timeout-secs: 14400
-      disable-health-check: true
-      disable-retries: true
+override_dep4_c128:
+  frontend: *dep_frontend
   roles:
     agg:
       args:
-        tensor-parallel-size: 4
-        data-parallel-size: 4
-        expert-parallel-size: 4
-        enable-dp-attention: true
-        chunked-prefill-size: 65536
-        cuda-graph-backend-prefill: disabled
-        dsv4-attn-backend: trtllm
-        enable-dp-attention-local-control-broadcast: true
-        enable-dp-lm-head: true
-        enable-hierarchical-cache: true
-        enable-symm-mem: true
-        hicache-io-backend: direct
-        hicache-mem-layout: page_first_direct
-        hicache-ratio: 2
-        hicache-write-policy: write_back
-        load-balance-method: total_requests
-        max-running-requests: 384
-        mem-fraction-static: 0.76
-        moe-a2a-backend: megamoe
-        prefill-decode-interval: 48
-        schedule-policy: shortest-prefill-first
-        swa-prefix-tails: 3072
-        tokenizer-worker-num: 8
-      env:
-        SGLANG_DP_USE_GATHERV: '1'
-        SGLANG_OPT_DEEPGEMM_MEGA_MOE_NUM_MAX_TOKENS_PER_RANK: '16384'
-        SGLANG_OPT_DSV41_MEGA_MHC_PREFILL: '0'
-        SGLANG_RAGGED_VERIFY_MODE: static
+        <<: *dep4_args
+        max-running-requests: 256
+        cuda-graph-max-bs-decode: 32
+      env: *dep_env
   benchmark:
     env:
       CONC: '128'
-      AGENTIC_WARMUP_GRACE_PERIOD: '3600'
       AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID: 'true'
-      KV_OFFLOADING: dram
-      # Allocated HiCache host pools per rank: 58.32 GB SWA + 30.96 GB compressed KV and indexer; four ranks.
-      KV_OFFLOAD_DRAM_SIZE: '357GB'
 
-override_dep4_hicache_c160:
-  frontend:
-    type: sglang-router
-    args:
-      policy: cache_aware
-      request-id-headers: x-correlation-id
-      dp-aware: true
-      connect-timeout-secs: 900
-      request-timeout-secs: 14400
-      disable-health-check: true
-      disable-retries: true
+override_dep4_c192:
+  frontend: *dep_frontend
   roles:
     agg:
       args:
-        tensor-parallel-size: 4
-        data-parallel-size: 4
-        expert-parallel-size: 4
-        enable-dp-attention: true
-        chunked-prefill-size: 65536
-        cuda-graph-backend-prefill: disabled
-        dsv4-attn-backend: trtllm
-        enable-dp-attention-local-control-broadcast: true
-        enable-dp-lm-head: true
-        enable-hierarchical-cache: true
-        enable-symm-mem: true
-        hicache-io-backend: direct
-        hicache-mem-layout: page_first_direct
-        hicache-ratio: 2
-        hicache-write-policy: write_back
-        load-balance-method: total_requests
+        <<: *dep4_args
         max-running-requests: 384
-        mem-fraction-static: 0.76
-        moe-a2a-backend: megamoe
-        prefill-decode-interval: 40
-        schedule-policy: shortest-prefill-first
-        swa-prefix-tails: 3072
-        tokenizer-worker-num: 8
-      env:
-        SGLANG_DP_USE_GATHERV: '1'
-        SGLANG_OPT_DEEPGEMM_MEGA_MOE_NUM_MAX_TOKENS_PER_RANK: '16384'
-        SGLANG_OPT_DSV41_MEGA_MHC_PREFILL: '0'
-        SGLANG_RAGGED_VERIFY_MODE: static
+        cuda-graph-max-bs-decode: 48
+      env: *dep_env
   benchmark:
     env:
-      CONC: '160'
-      AGENTIC_WARMUP_GRACE_PERIOD: '3600'
+      CONC: '192'
       AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID: 'true'
-      KV_OFFLOADING: dram
-      # Allocated HiCache host pools per rank: 58.32 GB SWA + 30.96 GB compressed KV and indexer; four ranks.
-      KV_OFFLOAD_DRAM_SIZE: '357GB'
 
-override_dep4_hicache_c256:
-  frontend:
-    type: sglang-router
-    args:
-      policy: cache_aware
-      request-id-headers: x-correlation-id
-      dp-aware: true
-      connect-timeout-secs: 900
-      request-timeout-secs: 14400
-      disable-health-check: true
-      disable-retries: true
+override_dep4_c256:
+  frontend: *dep_frontend
   roles:
     agg:
       args:
-        tensor-parallel-size: 4
-        data-parallel-size: 4
-        expert-parallel-size: 4
-        enable-dp-attention: true
-        chunked-prefill-size: 65536
-        cuda-graph-backend-prefill: disabled
-        dsv4-attn-backend: trtllm
-        enable-dp-attention-local-control-broadcast: true
-        enable-dp-lm-head: true
-        enable-hierarchical-cache: true
-        enable-symm-mem: true
-        hicache-io-backend: direct
-        hicache-mem-layout: page_first_direct
-        hicache-ratio: 2
-        hicache-write-policy: write_back
-        load-balance-method: total_requests
-        max-running-requests: 384
-        mem-fraction-static: 0.76
-        moe-a2a-backend: megamoe
-        moe-runner-backend: flashinfer_mxfp4
-        prefill-decode-interval: 24
-        schedule-policy: shortest-prefill-first
-        swa-prefix-tails: 3072
-        tokenizer-worker-num: 8
-      env:
-        SGLANG_DP_USE_GATHERV: '1'
-        SGLANG_OPT_DEEPGEMM_MEGA_MOE_NUM_MAX_TOKENS_PER_RANK: '16384'
-        SGLANG_OPT_DSV41_MEGA_MHC_PREFILL: '0'
-        SGLANG_RAGGED_VERIFY_MODE: static
+        <<: *dep4_args
+        max-running-requests: 512
+        cuda-graph-max-bs-decode: 64
+      env: *dep_env
   benchmark:
     env:
       CONC: '256'
-      AGENTIC_WARMUP_GRACE_PERIOD: '3600'
       AIPERF_HTTP_X_SMG_ROUTING_KEY_FROM_CORRELATION_ID: 'true'
-      KV_OFFLOADING: dram
-      # Allocated HiCache host pools per rank: 58.32 GB SWA + 30.96 GB compressed KV and indexer; four ranks.
-      KV_OFFLOAD_DRAM_SIZE: '357GB'
