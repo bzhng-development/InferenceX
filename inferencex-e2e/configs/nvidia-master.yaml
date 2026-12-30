@@ -7514,7 +7514,7 @@ minimaxm31flash-fp4-b300-sglang-agentic-dspark:
       - { gpus-per-worker: 2, tp: 2, spec-decoding: mtp, kv-offloading: dram, kv-offload-backend: { name: hicache }, conc-list: [52], srt-recipe: 'agentic-tp2-spf-extra.yaml:override_tp2_c52_spf_interval20_mem093' }
 
 dsv41flash-fp4-gb300-sglang-agentic-dspark:
-  image: lmsysorg/sglang-nightly:nightly-dev-20261228-c39c2304@sha256:baf2a53280702d40f3d504eb1d8b5eceeaef019b73f89bdeefe49040f3c7a2c7
+  image: lmsysorg/sglang-nightly:nightly-dev-20261230-6af44a32@sha256:6e67ef2002913857ab35a9256c4b5ec08482af72e5f14d0eff98dfd4a1200c40
   model: deepseek-ai/DeepSeek-V4.1-Flash
   model-prefix: dsv41flash
   runner: cluster:gb300-nv
@@ -7530,7 +7530,7 @@ dsv41flash-fp4-gb300-sglang-agentic-dspark:
       - { gpus-per-worker: 4, tp: 4, ep: 4, dp-attn: true, kv-offloading: none, spec-decoding: mtp, conc-list: [256, 384, 512, 768], srt-recipe: agentic.yaml }
 
 dsv41flash-fp4-gb300-sglang-agentic-dspark-tp8:
-  image: lmsysorg/sglang-nightly:nightly-dev-20261228-c39c2304@sha256:baf2a53280702d40f3d504eb1d8b5eceeaef019b73f89bdeefe49040f3c7a2c7
+  image: lmsysorg/sglang-nightly:nightly-dev-20261230-6af44a32@sha256:6e67ef2002913857ab35a9256c4b5ec08482af72e5f14d0eff98dfd4a1200c40
   model: deepseek-ai/DeepSeek-V4.1-Flash
   model-prefix: dsv41flash
   runner: cluster:gb300-nv
