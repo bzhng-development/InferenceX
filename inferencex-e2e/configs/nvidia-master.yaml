@@ -6344,13 +6344,13 @@ dsv41flash-fp4-gb200-sglang-agentic-dspark:
       - { gpus-per-worker: 4, tp: 4, ep: 4, dp-attn: true, kv-offloading: dram, kv-offload-backend: { name: hicache }, spec-decoding: mtp, conc-list: [64, 96, 128, 160, 256], router: { name: sglang-router, version: "0.3.2" }, srt-recipe: agentic.yaml }
 
 dsv41flash-fp4-gb200-dynamo-sglang-agentic-agg:
-  image: lmsysorg/sglang:nightly-dev-cu13-20261207-11249fb5@sha256:2e3bcb0ab8a7ea4397ff57c4983a25b757871ff614819b8bb6d8d2191e87c780
+  image: lmsysorg/sglang-nightly:nightly-dev-20261230-6af44a32@sha256:6e67ef2002913857ab35a9256c4b5ec08482af72e5f14d0eff98dfd4a1200c40
   model: deepseek-ai/DeepSeek-V4.1-Flash
   model-prefix: dsv41flash
   runner: cluster:gb200-nv
   precision: fp4
   framework: dynamo-sglang
-  router: { name: dynamo-router, version: "1.9.0.dev20261206" }
+  router: { name: dynamo-router, version: "1.9.0.dev20261223" }
   multinode: true
   disagg: false
   srt-recipe-dir: dsv41flash/sglang/gb200-fp4/agentx
