@@ -7513,9 +7513,8 @@ minimaxm31flash-fp4-b300-sglang-agentic-dspark:
       - { gpus-per-worker: 2, tp: 2, spec-decoding: mtp, kv-offloading: dram, kv-offload-backend: { name: hicache }, conc-list: [50], srt-recipe: 'agentic-tp2-spf-extra.yaml:override_tp2_c50_spf_interval20_mem093' }
       - { gpus-per-worker: 2, tp: 2, spec-decoding: mtp, kv-offloading: dram, kv-offload-backend: { name: hicache }, conc-list: [52], srt-recipe: 'agentic-tp2-spf-extra.yaml:override_tp2_c52_spf_interval20_mem093' }
 
-# Official SGLang nightly; every point uses the host-DRAM Engram table.
 dsv41flash-fp4-gb300-sglang-agentic-dspark:
-  image: lmsysorg/sglang:nightly-dev-cu13-20261030-302b78cc@sha256:d4b7701dc94d287e4fc135dfb4c1a88df0778a936255021aeb26eb54d396e579
+  image: lmsysorg/sglang-nightly:nightly-dev-20261228-c39c2304@sha256:baf2a53280702d40f3d504eb1d8b5eceeaef019b73f89bdeefe49040f3c7a2c7
   model: deepseek-ai/DeepSeek-V4.1-Flash
   model-prefix: dsv41flash
   runner: cluster:gb300-nv
@@ -7528,10 +7527,10 @@ dsv41flash-fp4-gb300-sglang-agentic-dspark:
     - search-space:
       - { gpus-per-worker: 4, tp: 4, ep: 1, kv-offloading: none, spec-decoding: mtp, conc-list: [1, 4, 8, 16, 20, 24, 32, 48], srt-recipe: agentic.yaml }
       - { gpus-per-worker: 2, tp: 2, ep: 1, kv-offloading: none, spec-decoding: mtp, conc-list: [48], srt-recipe: agentic.yaml }
-      - { gpus-per-worker: 4, tp: 4, ep: 4, dp-attn: true, kv-offloading: none, spec-decoding: mtp, conc-list: [256, 384, 512, 768], router: { name: sglang-router, version: "0.3.2" }, srt-recipe: agentic.yaml }
+      - { gpus-per-worker: 4, tp: 4, ep: 4, dp-attn: true, kv-offloading: none, spec-decoding: mtp, conc-list: [256, 384, 512, 768], srt-recipe: agentic.yaml }
 
 dsv41flash-fp4-gb300-sglang-agentic-dspark-tp8:
-  image: lmsysorg/sglang:nightly-dev-cu13-20261030-302b78cc@sha256:d4b7701dc94d287e4fc135dfb4c1a88df0778a936255021aeb26eb54d396e579
+  image: lmsysorg/sglang-nightly:nightly-dev-20261228-c39c2304@sha256:baf2a53280702d40f3d504eb1d8b5eceeaef019b73f89bdeefe49040f3c7a2c7
   model: deepseek-ai/DeepSeek-V4.1-Flash
   model-prefix: dsv41flash
   runner: cluster:gb300-nv
