@@ -15629,6 +15629,6 @@
   scenario-type: [agentic-coding]
   description:
     - "Refresh DeepSeek-V4.1-Flash FP4 on GB300 with Dynamo + SGLang for two-node TP8 EP2 at concurrency 1 and 4, TP4 at 4–48 and DEP4 at 256–512."
-    - "Use lmsysorg/sglang-nightly:nightly-dev-20261228-c39c2304 with DSpark block verification, CPU Engram, and Dynamo KV routing with session affinity."
-    - "Enable MegaKernel on TP4 and TP8 EP2. The December 28 build retains the DSpark import required by the bundled plugin."
+    - "Use lmsysorg/sglang-nightly:nightly-dev-20261230-6af44a32 with DSpark block verification, CPU Engram, and Dynamo KV routing with session affinity."
+    - "Enable MegaKernel on TP4 and TP8 EP2."
   pr-link: https://github.com/SemiAnalysisAI/InferenceX/pull/XXX
